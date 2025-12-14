@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>猜猜我是誰 - 戳戳樂版</title>
+    
+    <!-- 引入 Tailwind CSS (樣式) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- 引入 React 和 ReactDOM (核心框架) -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    
+    <!-- 引入 Babel (讓瀏覽器看懂 JSX) -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <style>
+        /* 自定義動畫 */
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in-up {
+            animation: fadeIn 0.5s ease-out forwards;
+        }
+        
+        /* 戳戳樂紙張效果 */
+        .poke-paper {
+            background-color: #ef4444; /* red-500 */
+            background-image: radial-gradient(#dc2626 15%, transparent 16%), radial-gradient(#dc2626 15%, transparent 16%);
+            background-size: 10px 10px;
+            background-position: 0 0, 5px 5px;
+            box-shadow: inset 0 0 20px rgba(0,0,0,0.2);
+        }
+        .poke-hole {
+            background-color: #1f2937; /* gray-800 */
+            box-shadow: inset 0 0 15px rgba(0,0,0,0.8);
+        }
+
+        body {
+            font-family: "Microsoft JhengHei", "Heiti TC", sans-serif;
+            background-color: #f3f4f6;
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        // --- 圖示組件 ---
+        const IconBase = ({ size = 24, className = "", children }) => (
+            <svg 
+                xmlns="http://www.w3.org/2000/svg" 
+                width={size} 
+                height={size} 
+                viewBox="0 0 24 24" 
+                fill="none" 
+                stroke="currentColor" 
+                strokeWidth="2" 
+                strokeLinecap="round" 
+                strokeLinejoin="round" 
+                className={className}
+            >
+                {children}
+            </svg>
+        );
+
+        const HelpCircle = (props) => (
+            <IconBase {...props}><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></IconBase>
+        );
+        const ImageIcon = (props) => (
+            <IconBase {...props}><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></IconBase>
+        );
+        const CheckCircle = (props) => (
+            <IconBase {...props}><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></IconBase>
+        );
+        const ArrowLeft = (props) => (
+            <IconBase {...props}><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></IconBase>
+        );
+        const Eye = (props) => (
+            <IconBase {...props}><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></IconBase>
+        );
+        const Play = (props) => (
+            <IconBase {...props}><polygon points="5 3 19 12 5 21 5 3"/></IconBase>
+        );
+        const Star = (props) => (
+            <IconBase {...props}><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></IconBase>
+        );
+        const Maximize = (props) => (
+            <IconBase {...props}><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></IconBase>
+        );
+        const Minimize = (props) => (
+            <IconBase {...props}><path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3"/></IconBase>
+        );
+        const Volume2 = (props) => (
+            <IconBase {...props}><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></IconBase>
+        );
+        const VolumeX = (props) => (
+            <IconBase {...props}><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></IconBase>
+        );
+        const GridIcon = (props) => (
+            <IconBase {...props}><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></IconBase>
+        );
+        const Music = (props) => (
+             <IconBase {...props}><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></IconBase>
+        );
+
+        // --- 懸浮影片播放器組件 ---
+        const FloatingVideo = ({ isActive, videoId }) => {
+            const [isMinimized, setIsMinimized] = useState(false);
+            
+            // 當影片 ID 改變時，自動展開視窗（選擇性）
+            useEffect(() => {
+                if (isActive) {
+                    setIsMinimized(false);
+                }
+            }, [videoId, isActive]);
+
+            if (!isActive || !videoId) return null;
+
+            return (
+                <div className={`fixed bottom-4 right-4 z-[100] transition-all duration-300 ${isMinimized ? 'w-auto' : 'w-80 sm:w-96'}`}>
+                    {isMinimized ? (
+                        <button 
+                            onClick={() => setIsMinimized(false)}
+                            className="bg-red-600 text-white px-4 py-3 rounded-full shadow-lg flex items-center gap-2 hover:bg-red-700 transition animate-bounce border-2 border-white"
+                        >
+                            <Music size={20} className="fill-current" />
+                            <span className="font-bold">展開 MV</span>
+                        </button>
+                    ) : (
+                        <div className="bg-black rounded-xl overflow-hidden shadow-2xl border-4 border-white/20 animate-fade-in-up">
+                            <div className="bg-gradient-to-r from-red-900 to-gray-900 p-2 flex justify-between items-center text-white">
+                                <span className="text-xs font-bold flex items-center gap-1 text-yellow-300">
+                                    <Music size={14} /> 歡樂播放中...
+                                </span>
+                                <button 
+                                    onClick={() => setIsMinimized(true)} 
+                                    className="hover:bg-white/20 p-1 rounded transition text-white"
+                                    title="縮小至下方"
+                                >
+                                    <Minimize size={18} />
+                                </button>
+                            </div>
+                            <div className="aspect-video w-full bg-black">
+                                <iframe 
+                                    width="100%" 
+                                    height="100%" 
+                                    src={`https://www.youtube.com/embed/${videoId}?autoplay=1&loop=1&playlist=${videoId}&playsinline=1`}
+                                    title="YouTube video player" 
+                                    frameBorder="0" 
+                                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" 
+                                    allowFullScreen
+                                ></iframe>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            );
+        };
+
+        // --- 主程式邏輯 ---
+        const GuessWhoGame = () => {
+            // 遊戲資料設定
+            const gameData = [
+                {
+                    id: 10, 
+                    name: "劉德華",
+                    videoId: "Kzm_NGZRE-0",
+                    photos: [
+                        { url: "https://p3-pc-sign.douyinpic.com/tos-cn-p-0015/o0AeJLV0Ai17fGeBQSlBlTy3tQIBZNGaABCkQY~tplv-dy-360p.jpeg?biz_tag=pcweb_cover&card_type=153&column_n=0&from=327834062&lk3s=138a59ce&s=PackSourceEnum_SEARCH&sc=origin_cover&se=false&x-expires=1766854800&x-signature=W4Cc5f320CCSeJChv2YsZaXtG2Q%3D", label: "題目：過去照片 (1)" },
+                        { url: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTs6N7YGM1QbgJTj_PVEu3j9KVHZbUulcM_Og&s", label: "提示 1：過去照片 (2)" },
+                        { url: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTO7-dyTC80IK0cKUQoiHpRngcur9sHEdMoCA&s", label: "提示 2：現在照片" }
+                    ]
+                },
+                {
+                    id: 1,
+                    name: "金城武",
+                    videoId: "nzXav3Fh96I",
+                    photos: [
+                        { url: "https://megapx-assets.dcard.tw/images/2e1a59a8-5f95-447e-8e6d-c0d30c5f7d8e/640.jpeg", label: "題目：過去照片 (1)" },
+                        { url: "https://www.juksy.com/api/image/webp?source=https://assets.juksy.com/files/articles/129473/672edcde9b8df.jpg", label: "提示 1：過去照片 (2)" },
+                        { url: "https://cdn-cw1.cw.com.tw/images/article/C1418099648229.jpg", label: "提示 2：現在照片" }
+                    ]
+                },
+                {
+                    id: 2,
+                    name: "楊林",
+                    videoId: "7WaHasxw4vU",
+                    photos: [
+                        { url: "https://g.udn.com.tw/upfiles/B_OR/OrientExpress/PSN_PHOTO/802/f_28828802_1.jpg", label: "題目：過去照片 (1)" },
+                        { url: "https://i.ytimg.com/vi/sp4ff1RMxJA/sddefault.jpg", label: "提示 1：過去照片 (2)" },
+                        { url: "https://d1vvo51t6lqxtd.cloudfront.net/rss/20200722/b4117159910940122dc5d0dbd39e6a99.jpg", label: "提示 2：現在照片" }
+                    ]
+                },
+                {
+                    id: 3,
+                    name: "張晨光",
+                    videoId: "HB-XSPj7KH4",
+                    photos: [
+                        { url: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTdfy7AdtcrAA7VYMNyTeLJFQT4V3vabEiKmw&s", label: "題目：過去照片 (1)" },
+                        { url: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTRmPNNy-lQxApfdcCRkk6rl9AmFOpDVmI5Xg&s", label: "提示 1：過去照片 (2)" },
+                        { url: "https://v3-statics.mirrormedia.mg/images/20210329172012-0810db9e002a85e394b35e857741c471-w1600.webP", label: "提示 2：現在照片" }
+                    ]
+                },
+                {
+                    id: 4,
+                    name: "陳美鳳",
+                    videoId: "fyv2fbjK1w0",
+                    photos: [
+                        { url: "https://images.chinatimes.com/newsphoto/2024-09-25/656/20240925005111.jpg", label: "題目：過去照片 (1)" },
+                        { url: "https://static.ctwant.com/images/content/15/55515/ab92bd2af7d9b1426d06a79f685dc226.jpg", label: "提示 1：過去照片 (2)" },
+                        { url: "https://images.chinatimes.com/newsphoto/2023-08-24/1024/20230824002059.jpg", label: "提示 2：現在照片" }
+                    ]
+                },
+                {
+                    id: 5,
+                    name: "張惠妹",
+                    videoId: "mLk61pfiHQ0",
+                    photos: [
+                        { url: "https://resize-image.vocus.cc/resize?compression=6&norotation=true&url=https%3A%2F%2Fimages.vocus.cc%2Fec998dd5-ad49-4ee8-899f-ffc5e67ab43b.png&width=740&sign=uu-Vso-piL8EjQ5QjovHi6OkkfjZV6cgzwCs3HOKxIk", label: "題目：過去照片 (1)" },
+                        { url: "https://p3-pc-sign.douyinpic.com/tos-cn-i-0813/oAZAAa9DAEB5i6iEATQzCQ9iPaEIAviIUjWpA~tplv-dy-aweme-images:q75.webp?biz_tag=aweme_images&from=327834062&lk3s=138a59ce&s=PackSourceEnum_SEARCH&sc=image&se=false&x-expires=1768071600&x-signature=9B6PFgpPjQbXN%2BKrviesIDkMJSA%3D", label: "提示 1：過去照片 (2)" },
+                        { url: "https://iam.marieclaire.com.tw/s1200c675h100b0webp100/assets/mc/202511/690B0F4697A281762332486.jpeg", label: "提示 2：現在照片" }
+                    ]
+                },
+                {
+                    id: 6,
+                    name: "葉全真",
+                    videoId: "2N-Y3OLys5s",
+                    photos: [
+                        { url: "https://p3-pc-sign.douyinpic.com/tos-cn-i-0813/ooixKNAfAfmAfeJDBBefyeuAE6BxAEauuZfE7Af~tplv-dy-aweme-images:q75.webp?biz_tag=aweme_images&from=327834062&lk3s=138a59ce&s=PackSourceEnum_SEARCH&sc=image&se=false&x-expires=1768136400&x-signature=fXoIE%2FYogcwofFhal5049mUqxPk%3D", label: "題目：過去照片 (1)" },
+                        { url: "https://www.popdaily.com.tw/shaper/wp-content/uploads/2023/12/9tjakf2sqakg8owsggc408k08s6d9d6.jpeg?resize-w=1700&resize-h=968&format=webp", label: "提示 1：過去照片 (2)" },
+                        { url: "https://media.nownews.com/nn_media/thumbnail/2025/09/1758695358375-a8cf895c314d44a99233f7057d7ea7a5-800x451.webp?unShow=false", label: "提示 2：現在照片" }
+                    ]
+                },
+                {
+                    id: 7,
+                    name: "譚艾珍",
+                    videoId: "NcEDDZPW3_U",
+                    photos: [
+                        { url: "https://static.ctwant.com/images/content/43/56643/e515c751d9790b3b7f8070971c97e9f6.jpg", label: "題目：過去照片 (1)" },
+                        { url: "https://img.ltn.com.tw/Upload/ent/page/800/2015/05/11/phpKLAEbA.jpg", label: "提示 1：過去照片 (2)" },
+                        { url: "https://static.tvbs.com.tw/health2.0/images/uploads/2024/12/20241217160929-tsEPrNk0.jpg", label: "提示 2：現在照片" }
+                    ]
+                },
+                {
+                    id: 8,
+                    name: "顧寶明",
+                    videoId: "b8vR1-7Rn0g",
+                    photos: [
+                        { url: "https://i1.kknews.cc/rQblo5VmXal2DJDT3aHyEcNefDl4c1M8HA/0.jpg", label: "題目：過去照片 (1)" },
+                        { url: "https://pgw.udn.com.tw/gw/photo.php?u=https://uc.udn.com.tw/photo/2023/03/15/0/20639238.png&x=0&y=0&sw=0&sh=0&exp=3600", label: "提示 1：過去照片 (2)" },
+                        { url: "https://v3-statics.mirrormedia.mg/images/20230313175709-54f48cc7527b03277e4ca036d3265f8a-w1600.jpg", label: "提示 2：現在照片" }
+                    ]
+                }
+            ];
+
+            // 狀態管理
+            const [gameState, setGameState] = useState('intro'); // intro, grid, playing
+            const [currentCelebrityIndex, setCurrentCelebrityIndex] = useState(null);
+            const [step, setStep] = useState(0);
+            const [completedIndices, setCompletedIndices] = useState([]); // 記錄已完成的題目索引
+            
+            // 系統設定狀態
+            const [isFullscreen, setIsFullscreen] = useState(false);
+            const [isMusicPlaying, setIsMusicPlaying] = useState(true);
+            const [activeVideoId, setActiveVideoId] = useState(null); // 修改：記錄目前播放的 Video ID，若為 null 則代表沒有播放
+            const audioRef = useRef(null);
+
+            const currentCelebrity = currentCelebrityIndex !== null ? gameData[currentCelebrityIndex] : null;
+
+            // --- 音樂功能 ---
+            useEffect(() => {
+                audioRef.current = new Audio("https://ia800504.us.archive.org/33/items/ErikSatieGymnopedieNo1/ErikSatieGymnopedieNo1.mp3");
+                audioRef.current.loop = true;
+                audioRef.current.volume = 0.5;
+                
+                return () => {
+                    if (audioRef.current) {
+                        audioRef.current.pause();
+                        audioRef.current = null;
+                    }
+                };
+            }, []);
+
+            const toggleMusic = () => {
+                if (activeVideoId) {
+                    // 如果 YouTube 正在播放，這個按鈕只會切換狀態，不會真的播放原來的音樂（避免衝突）
+                    setIsMusicPlaying(!isMusicPlaying);
+                    return;
+                }
+
+                if (!audioRef.current) return;
+                
+                if (isMusicPlaying) {
+                    audioRef.current.pause();
+                } else {
+                    audioRef.current.play().catch(e => console.log("Audio play error:", e));
+                }
+                setIsMusicPlaying(!isMusicPlaying);
+            };
+
+            const handleStartGame = () => {
+                setGameState('grid');
+                if (audioRef.current && isMusicPlaying && !activeVideoId) {
+                    audioRef.current.play().catch(e => {
+                        console.log("Auto-play prevented:", e);
+                        setIsMusicPlaying(false);
+                    });
+                }
+            };
+
+            // --- 全螢幕功能 ---
+            const toggleFullScreen = () => {
+                if (!document.fullscreenElement) {
+                    document.documentElement.requestFullscreen().catch(err => {
+                        console.log(`Error attempting to enable full-screen mode: ${err.message} (${err.name})`);
+                    });
+                } else {
+                    if (document.exitFullscreen) {
+                        document.exitFullscreen();
+                    }
+                }
+            };
+
+            useEffect(() => {
+                const handleFullscreenChange = () => {
+                    setIsFullscreen(!!document.fullscreenElement);
+                };
+                document.addEventListener('fullscreenchange', handleFullscreenChange);
+                return () => {
+                    document.removeEventListener('fullscreenchange', handleFullscreenChange);
+                };
+            }, []);
+
+            // --- 戳戳樂邏輯 ---
+            const handleGridClick = (index) => {
+                setCurrentCelebrityIndex(index);
+                setStep(0);
+                setGameState('playing');
+            };
+
+            // --- 遊戲內邏輯 ---
+            const handleNextStep = () => {
+                if (step < 2) {
+                    setStep(step + 1);
+                }
+            };
+
+            const handleReveal = () => {
+                setStep(3);
+                
+                // 標記為已完成
+                if (!completedIndices.includes(currentCelebrityIndex)) {
+                    setCompletedIndices([...completedIndices, currentCelebrityIndex]);
+                }
+
+                // 觸發 YouTube 播放器並切換影片（針對該題目的影片）
+                if (currentCelebrity && currentCelebrity.videoId) {
+                    setActiveVideoId(currentCelebrity.videoId);
+                    
+                    // 暫停背景音樂
+                    if (audioRef.current) {
+                        audioRef.current.pause();
+                        setIsMusicPlaying(false); // 更新狀態為暫停
+                    }
+                }
+            };
+
+            const handleBackToGrid = () => {
+                setGameState('grid');
+                setCurrentCelebrityIndex(null);
+            };
+
+            const handleRestartAll = () => {
+                setCompletedIndices([]);
+                setGameState('grid');
+            };
+
+            // --- UI 組件 ---
+            const TopRightControls = ({ isDarkBg }) => (
+                <div className="absolute top-4 right-4 flex gap-2 z-50">
+                     <button 
+                        onClick={toggleMusic}
+                        className={`p-2 rounded-full transition shadow-sm backdrop-blur-sm ${isDarkBg ? 'bg-white/20 text-white hover:bg-white/40' : 'bg-gray-200 text-gray-700 hover:bg-gray-300'}`}
+                        title={activeVideoId ? "YouTube 播放中" : (isMusicPlaying ? "關閉音樂" : "開啟音樂")}
+                        disabled={!!activeVideoId}
+                    >
+                        {activeVideoId || isMusicPlaying ? <Volume2 size={24} /> : <VolumeX size={24} />}
+                    </button>
+                    <button 
+                        onClick={toggleFullScreen}
+                        className={`p-2 rounded-full transition shadow-sm backdrop-blur-sm ${isDarkBg ? 'bg-white/20 text-white hover:bg-white/40' : 'bg-gray-200 text-gray-700 hover:bg-gray-300'}`}
+                        title={isFullscreen ? "退出全螢幕" : "全螢幕"}
+                    >
+                        {isFullscreen ? <Minimize size={24} /> : <Maximize size={24} />}
+                    </button>
+                </div>
+            );
+
+            // 遊戲中下方的控制按鈕
+            const renderGameControls = () => {
+                if (step < 2) {
+                    return (
+                        <div className="grid grid-cols-1 gap-4 mt-4">
+                            <button
+                                onClick={handleNextStep}
+                                className="flex items-center justify-center gap-2 bg-yellow-100 hover:bg-yellow-200 text-yellow-800 font-bold py-4 px-6 rounded-xl transition border border-yellow-300 text-lg shadow-sm"
+                            >
+                                <Eye size={24} />
+                                {step === 0 ? "下一個提示（看過去照片 2）" : "下一個提示（看現在照片）"}
+                            </button>
+                            
+                            <button
+                                onClick={handleReveal}
+                                className="flex items-center justify-center gap-2 bg-red-100 hover:bg-red-200 text-red-800 font-bold py-4 px-6 rounded-xl transition border border-red-300 text-lg mt-2 shadow-sm"
+                            >
+                                <HelpCircle size={24} />
+                                直接公佈答案
+                            </button>
+                        </div>
+                    );
+                }
+                
+                if (step === 2) {
+                    return (
+                        <div className="grid grid-cols-1 gap-4 mt-4">
+                            <div className="text-center text-gray-500 font-bold mb-2 animate-pulse">
+                                已經是最後一張提示囉！大家猜到了嗎？
+                            </div>
+                            <button
+                                onClick={handleReveal}
+                                className="flex items-center justify-center gap-2 bg-red-500 hover:bg-red-600 text-white font-bold py-5 px-6 rounded-xl shadow-lg transition transform hover:scale-105 text-2xl"
+                            >
+                                <Star size={28} className="fill-current" />
+                                公佈答案
+                            </button>
+                        </div>
+                    );
+                }
+
+                return (
+                    <div className="text-center animate-fade-in-up">
+                        <h2 className="text-3xl font-bold text-gray-800 mb-2">答案是：{currentCelebrity.name}</h2>
+                        <p className="text-gray-500 mb-6">大家猜對了嗎？</p>
+                        
+                        <button
+                            onClick={handleBackToGrid}
+                            className="w-full bg-indigo-600 hover:bg-indigo-700 text-white text-xl font-bold py-4 px-6 rounded-xl shadow-lg transition transform hover:scale-105 flex items-center justify-center gap-2"
+                        >
+                             <GridIcon size={24} /> 返回戳戳樂選單
+                        </button>
+                    </div>
+                );
+            };
+
+            // --- 主要渲染邏輯 Switch ---
+            const renderContent = () => {
+                switch (gameState) {
+                    case 'intro':
+                        return (
+                            <div className="min-h-screen bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center p-4 relative overflow-hidden">
+                                <TopRightControls isDarkBg={true} />
+                                <div className="bg-white rounded-2xl shadow-2xl p-8 max-w-md w-full text-center z-10 animate-fade-in-up">
+                                    <HelpCircle className="w-20 h-20 text-indigo-500 mx-auto mb-6" />
+                                    <h1 className="text-4xl font-bold text-gray-800 mb-4">猜猜我是誰？</h1>
+                                    <p className="text-gray-600 mb-8 text-lg">
+                                        這是一個團體互動遊戲！
+                                        <br />
+                                        我們會展示明星過去的照片，大家一起猜猜看是誰！
+                                    </p>
+                                    <button 
+                                        onClick={handleStartGame}
+                                        className="w-full bg-indigo-600 hover:bg-indigo-700 text-white text-xl font-bold py-4 px-6 rounded-xl transition transform hover:scale-105 flex items-center justify-center gap-2 shadow-lg"
+                                    >
+                                        <Play size={24} /> 開始遊戲
+                                    </button>
+                                </div>
+                            </div>
+                        );
+
+                    case 'grid':
+                        const allCompleted = gameData.length > 0 && completedIndices.length === gameData.length;
+                        return (
+                            <div className="min-h-screen bg-gray-100 flex flex-col items-center justify-center p-4 relative">
+                                <TopRightControls isDarkBg={false} />
+                                
+                                <h2 className="text-3xl font-bold text-gray-800 mb-8 flex items-center gap-3">
+                                    <GridIcon className="text-indigo-600" /> 請選擇一個號碼
+                                </h2>
+
+                                <div className="grid grid-cols-3 gap-4 w-full max-w-md aspect-square">
+                                    {gameData.map((item, index) => {
+                                        const isCompleted = completedIndices.includes(index);
+                                        return (
+                                            <button
+                                                key={item.id}
+                                                onClick={() => handleGridClick(index)}
+                                                className={`
+                                                    relative rounded-xl shadow-lg flex items-center justify-center text-4xl font-black transition-all duration-300 transform hover:scale-105
+                                                    ${isCompleted ? 'poke-hole text-gray-500' : 'poke-paper text-yellow-100 hover:brightness-110'}
+                                                `}
+                                            >
+                                                {isCompleted ? (
+                                                    <div className="flex flex-col items-center">
+                                                        <CheckCircle size={32} className="text-green-500 mb-1" />
+                                                        <span className="text-sm font-medium text-gray-400">{item.name}</span>
+                                                    </div>
+                                                ) : (
+                                                    <span className="drop-shadow-md">{index + 1}</span>
+                                                )}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+
+                                <div className="mt-8 flex gap-4">
+                                    <button 
+                                        onClick={() => setGameState('intro')}
+                                        className="text-gray-500 hover:text-indigo-600 underline"
+                                    >
+                                        回首頁
+                                    </button>
+                                    {allCompleted && (
+                                        <button 
+                                            onClick={handleRestartAll}
+                                            className="text-gray-500 hover:text-red-600 underline"
+                                        >
+                                            重置所有進度
+                                        </button>
+                                    )}
+                                </div>
+                            </div>
+                        );
+
+                    case 'playing':
+                        return (
+                            <div className="min-h-screen bg-gray-100 flex flex-col items-center py-8 px-4 font-sans relative">
+                                <TopRightControls isDarkBg={false} />
+
+                                <div className="w-full max-w-lg mb-6 flex justify-between items-center text-gray-500 font-medium mt-8 sm:mt-0">
+                                    <button 
+                                        onClick={handleBackToGrid}
+                                        className="flex items-center gap-1 hover:text-indigo-600 transition"
+                                    >
+                                        <ArrowLeft size={20} /> 返回選單
+                                    </button>
+                                    <span>第 {currentCelebrityIndex + 1} 號題目</span>
+                                </div>
+
+                                <div className="w-full max-w-lg bg-white rounded-2xl shadow-xl overflow-hidden border border-gray-200 animate-fade-in-up">
+                                    <div className="relative bg-gray-900 h-96 w-full flex items-center justify-center group">
+                                        <img 
+                                            src={currentCelebrity.photos[Math.min(step, 2)].url} 
+                                            alt="Celebrity" 
+                                            className="w-full h-full object-contain transition-opacity duration-500"
+                                        />
+                                        
+                                        <div className="absolute top-4 left-4 bg-black/60 text-white px-3 py-1 rounded-full text-sm font-bold backdrop-blur-sm flex items-center gap-2">
+                                            <ImageIcon size={16} />
+                                            {currentCelebrity.photos[Math.min(step, 2)].label}
+                                        </div>
+
+                                        {step === 3 && (
+                                            <div className="absolute inset-0 bg-black/40 flex items-end justify-center pb-10">
+                                                <div className="bg-green-500 text-white text-4xl font-bold px-8 py-4 rounded-xl shadow-lg transform scale-110 animate-bounce">
+                                                    {currentCelebrity.name}
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    <div className="p-6">
+                                        <div className="flex justify-center gap-2 mb-6">
+                                            {[0, 1, 2].map((s) => (
+                                                <div 
+                                                    key={s} 
+                                                    className={`h-2 rounded-full transition-all duration-300 ${
+                                                        s === Math.min(step, 2) ? 'w-8 bg-indigo-600' : 'w-2 bg-gray-300'
+                                                    }`}
+                                                />
+                                            ))}
+                                            <div className={`h-2 rounded-full transition-all duration-300 ${
+                                                step === 3 ? 'w-8 bg-green-500' : 'w-2 bg-gray-300'
+                                            }`} />
+                                        </div>
+
+                                        {renderGameControls()}
+                                    </div>
+                                </div>
+                                
+                                {step < 3 && (
+                                    <div className="mt-8 text-gray-400 text-sm max-w-md text-center">
+                                        提示：根據畫面上的照片，讓大家猜猜看是誰，猜不出來就按提示！
+                                    </div>
+                                )}
+                            </div>
+                        );
+                        
+                    default:
+                        return null;
+                }
+            };
+
+            return (
+                <React.Fragment>
+                    {renderContent()}
+                    <FloatingVideo isActive={!!activeVideoId} videoId={activeVideoId} />
+                </React.Fragment>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<GuessWhoGame />);
+    </script>
+</body>
+</html>
